@@ -1,0 +1,28 @@
+{
+ "name": "goatdelay",
+ "kind": "fx",
+ "order": 0,
+ "symbol": "FX_goatdelay",
+ "sources": [
+  "goatdelay.c"
+ ],
+ "defaults": [
+  18000,
+  20000,
+  9000,
+  14000
+ ],
+ "loadable": true,
+ "claims": [],
+ "author": "Tim Bran",
+ "version": "1.6",
+ "page2_defaults": [
+  0,
+  0,
+  0
+ ],
+ "screen": {
+  "svg": "goatdelay.svg",
+  "symbol": "SCREEN_goatdelay"
+ }
+}

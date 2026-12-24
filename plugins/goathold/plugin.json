@@ -1,0 +1,12 @@
+{
+ "name": "goathold",
+ "kind": "feature",
+ "symbol": "FEATURE_goathold",
+ "sources": [
+  "goathold.c"
+ ],
+ "loadable": true,
+ "claims": [],
+ "author": "Tim Bran",
+ "version": "1.3"
+}

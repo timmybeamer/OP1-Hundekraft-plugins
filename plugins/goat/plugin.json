@@ -1,0 +1,28 @@
+{
+ "name": "goat",
+ "kind": "synth",
+ "order": 0,
+ "symbol": "ENGINE_goat",
+ "sources": [
+  "goat.c"
+ ],
+ "defaults": [
+  0,
+  9000,
+  8000,
+  22000
+ ],
+ "loadable": true,
+ "claims": [],
+ "author": "Tim Bran",
+ "version": "1.6",
+ "page2_defaults": [
+  0,
+  0,
+  0
+ ],
+ "screen": {
+  "svg": "goat.svg",
+  "symbol": "SCREEN_goat"
+ }
+}

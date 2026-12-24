@@ -1,0 +1,14 @@
+{
+  "name": "zenchord",
+  "kind": "synth",
+  "order": 0,
+  "symbol": "ENGINE_zenchord",
+  "sources": ["zenchord.c"],
+  "defaults": [1170, 9000, 0, 22000],
+  "page2_defaults": [0, 0, 0],
+  "screen": { "svg": "zenchord.svg", "symbol": "SCREEN_zenchord" },
+  "loadable": true,
+  "claims": [],
+  "author": "Tim Bran",
+  "version": "2.5"
+}

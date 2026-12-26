@@ -60,6 +60,28 @@ static uint8_t held_at[4] = { 0, 1, 2, 3 };
 static int16_t *volatile held_w;         /* whose words they are */
 static volatile int8_t held_pos = -1;
 
+static volatile uint8_t locked = 0;                 /* the Shift page held on without Shift */
+static int shift_on(void) { return GD_SHIFT || locked; }
+
+/* two quick taps of Shift hold its page on; two more let it go. Called from the screen */
+static void shift_lock(void)
+{
+    static uint8_t was;
+    static int down_for, since = 100;
+    const int now = GD_SHIFT != 0;
+    if (now) {
+        if (!was) down_for = 0;
+        if (down_for < 100) down_for++;
+    } else {
+        if (was) {                                              /* let go: was it a tap? */
+            if (down_for <= 10) {
+                if (since <= 24) { locked ^= 1; since = 100; } else since = 0;
+            } else since = 100;
+        } else if (since < 100) since++;
+    }
+    was = (uint8_t)now;
+}
+
 static void shift_turn(int knob, int way)
 {
     if (knob == 0)      { const int v = sync_to + way; if (v >= 0 && v < SYNCS) sync_to = (uint8_t)v; }
@@ -71,15 +93,19 @@ static void shift_turn(int knob, int way)
 static void shift_turns(int pos)
 {
     int16_t *w = (int16_t *)op1_fx_knobs(pos);
-    if (held_w && held_w != w) { for (int i = 0; i < 8; i++) held[i] = 0; held_w = 0; }    /* another effect slot */
+    if (held_w && held_w != w) {                                /* another effect slot */
+        if (locked) for (int i = 0; i < 8; i++) if (held[i]) held_w[i] = (int16_t)(held[i] - 1);
+        for (int i = 0; i < 8; i++) held[i] = 0;
+        held_w = 0; locked = 0;
+    }
     for (int k = 0; k < 4; k++) {
         const int i = k < 3 && op1_fx_page[pos][k] ? 5 + k : k;
         const int h = held_at[k];
-        if (held[h] && (!GD_SHIFT || i != h)) {                  /* let go, or the page flipped: put it back */
+        if (held[h] && (!shift_on() || i != h)) {                  /* let go, or the page flipped: put it back */
             w[h] = (int16_t)(held[h] - 1); held[h] = 0;
             if (pos != 2) GD_PATCH_FX(pos, w);
         }
-        if (!GD_SHIFT) continue;
+        if (!shift_on()) continue;
         if (!held[i]) {                          /* step in from the ends, so a turn either way shows */
             int lo = 0, hi = 32767;
             if (i < 4 && GD_RANGE(i)[1] > GD_RANGE(i)[0]) { lo = GD_RANGE(i)[0]; hi = GD_RANGE(i)[1]; }
@@ -95,11 +121,14 @@ static void shift_turns(int pos)
         w[i] = base_of_word[i];
         if (pos != 2) GD_PATCH_FX(pos, w);
     }
-    if (!GD_SHIFT) { held_w = 0; held_pos = -1; }
+    if (!shift_on()) { held_w = 0; held_pos = -1; }
 }
 
 static void gd_init(int pos)
 {
+    locked = 0;
+    for (int i = 0; i < 8; i++) held[i] = 0;
+    held_w = 0; held_pos = -1;
     gd_state_t *s = &st[pos % 3];
     int16_t *buf = (int16_t *)op1_fx_scratch(pos);
     for (int i = 0; i < 2 * LINE; i++) buf[i] = 0;
@@ -298,6 +327,7 @@ static void ui_update(void *scr, int dt)
     int16_t k[4];
     op1_fx_knobs_live(k);
     const int pos = op1_fx_screen_pos();
+    shift_lock();
     shift_turns(pos);
     const int16_t *raw = op1_fx_knobs(pos);
     int16_t w[8];
@@ -309,7 +339,7 @@ static void ui_update(void *scr, int dt)
     static echo_t e;
     const uint8_t latch = op1_fx_page[pos][3];                 /* flips on every orange push */
     if (latch != latch_seen[pos]) {
-        if (*(volatile uint8_t *)0x01DD7F78) {                 /* Shift held: it was the shimmer switch */
+        if (shift_on()) {                 /* Shift held: it was the shimmer switch */
             shimmer[pos] ^= 1;
             op1_fx_page[pos][3] = latch_seen[pos];
         } else {
@@ -331,9 +361,10 @@ static void ui_update(void *scr, int dt)
     e.shimmer = shimmer[pos];
     e.t++;
     echo_draw(r, &e);
+    if (locked) sf_text(r, OP1_Q10(136), OP1_Q10(5), 1536, "LOCKED", 1500, ui_col[2]);
     if (shimmer[pos]) sf_text(r, OP1_Q10(128), OP1_Q10(134), 1536, "SHIMMER", 1500, ui_col[3]);
     static const char *const division[SYNCS] = { "OFF", "1/16", "1/8", "1/8.", "1/4", "1/2" };
-    if (GD_SHIFT) {                                             /* Shift held: show what it does */
+    if (shift_on()) {                                             /* Shift held: show what it does */
         const int c = tone, n = c < 0 ? -c : c;
         char col[6] = { 'D', 'A', 'R', 'K', (char)('0' + n), 0 };
         if (c > 0) { col[0] = 'T'; col[1] = 'H'; col[2] = 'I'; col[3] = 'N'; }

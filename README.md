@@ -9,6 +9,22 @@ Synths and effects for the **original OP-1** running [Hundekraft](https://github
 | GOAT Delay | `goatdelay.knl` | Modulated delay with freeze and shimmer |
 | GOAT Hold | `goathold.knl` | Note hold for GOAT |
 | Bobber Fet | `bobberfet.knl` | FET-style compressor |
+| WHALE | `whale.knl` | Performance bass synth with arpeggio |
+| STRIKE | `strike.knl` | **EFFECT, not a synth:** synthesised drum machine |
+
+## Shift lock
+
+**Tap Shift twice quickly** to lock the Shift page on, so you can turn the Shift controls with one hand. Tap twice again to leave. The screen shows **LOCKED**.
+
+| Plugin | While locked |
+| --- | --- |
+| ZENCHORD | Knobs and green push act as their Shift versions |
+| WHALE | Knobs and all four pushes act as their Shift versions |
+| STRIKE | Orange push fires the effect and stops it; unlock to play or stop the beat |
+| GOAT | Knobs act as their Shift versions; use real Shift + push orange for the sub |
+| GOAT Delay | Knobs act as their Shift versions; orange push switches shimmer |
+
+Bobber Fet has no Shift functions.
 
 ## Install
 
@@ -52,6 +68,8 @@ Push blue and turn to choose the key.
 
 **Shift + push green:** bass down an octave.
 
+**Tap Shift twice:** locks the Shift page on. Tap twice again to leave.
+
 Rhythms follow the OP-1 tempo. The strum sound saves with your sound; tone and the Shift settings don't.
 
 ---
@@ -68,6 +86,8 @@ Six voices, each a pair of sine oscillators modulating each other.
 | Orange | Level | Hold (needs GOAT Hold) | Low pass |
 
 **Shift + push orange:** sub octave on / off.
+
+**Tap Shift twice:** locks the Shift page on. Tap twice again to leave. While locked, use real Shift + push orange for the sub.
 
 Shift settings are not saved with the sound.
 
@@ -88,6 +108,8 @@ Push orange on the GOAT screen. Tap a key to leave it droning and tap it again t
 
 **Shift + push orange:** shimmer on / off.
 
+**Tap Shift twice:** locks the Shift page on. Tap twice again to leave.
+
 The Shift + turn settings are not saved with the sound.
 
 ---
@@ -100,6 +122,46 @@ The Shift + turn settings are not saved with the sound.
 | Green | Output | Distortion: off, 2, 3, 2+3 |
 | White | Attack (clockwise is faster) | |
 | Orange | Release (clockwise is faster) | |
+
+---
+
+## WHALE
+
+A bass synth that sounds an octave under the key, with a sub an octave below that. Hold keys for a short, choppy arpeggio.
+
+| Knob | Turn | Push | Shift + turn | Shift + push |
+| --- | --- | --- | --- | --- |
+| Blue | Cutoff | Wave: sine, saw, square, growl | Arp pattern (20) | Glide: off, short, long |
+| Green | Resonance | Filter | Wobble | Roll (double speed) |
+| White | Arp speed: off, 1/8 to 1/32 | Chop (note length) | Sub level | Groove: swing, accent |
+| Orange | Level | Sub hold / chop | Drive | Dive |
+
+**Filters:** LOW, ACID, BAND, TALK, COMB, FOLD, LADDER, CRUSH, SCREAM.
+
+**Tap Shift twice:** locks the Shift page on. Tap twice again to leave.
+
+**Sub level** (Shift + turn white) goes both ways from off: **right is SPKR** (adds a quiet octave so the OP-1 speaker carries it), **left is LINE** (a low sine with a little harmonic and no octave, for line out).
+
+Shift settings and the sub switch are not saved with the sound.
+
+---
+
+## STRIKE (effect)
+
+> **STRIKE is an EFFECT, not a synth.** Look for it in the OP-1's effects and load it into an effect slot. You won't find it in the synth list.
+
+It is a drum machine built this way so it keeps playing while you play over it. 53 beats, eight drums and nine kits, which you can mix drum by drum. It starts stopped.
+
+| Knob | Turn | Push | Shift + turn | Shift + push |
+| --- | --- | --- | --- | --- |
+| Blue | Beat | Swing | DJ filter | Fill |
+| Green | Choose drum | Put the whole kit on one set | Busier / sparser | Mute chosen drum |
+| White | Chosen drum's sound | Morph towards the next kit | Tune | All drums back |
+| Orange | Drum level | Play / stop | Choose live effect | Fire the effect |
+
+**Tap Shift twice:** locks the Shift page on. Tap twice again to leave. While locked, push orange to fire the effect and again to stop it; unlock to play or stop the beat.
+
+A fired effect runs until you let go of Shift, or push orange again. The single-drum mix and the Shift settings are not saved with the sound.
 
 ---
 

@@ -4,6 +4,7 @@
  *   a second key        pressed together with a chord key: one up flips major/minor, two up a seventh, three up a
  *                       major seventh, four up sus4. Holding a chord and adding the next key up also flips it
  *   top half, F up       strum plate: the notes of the current chord, climbing
+ *   Tap Shift twice to lock the Shift page on; twice more to leave it.
  *   blue: strum sound (push: key; Shift: tone)   green: how long the strings ring (push: first half of the turn vibrato, second half tremolo)
  *   white: rhythm pattern   orange: level (push: balance, chords against strum)
  * Copyright (C) 2026 Tim Bran. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
@@ -168,13 +169,35 @@ static volatile int16_t shift_hold = -1;            /* the pattern word, kept wh
 
 static int8_t shift_slot = 0;
 
+static volatile uint8_t locked = 0;                 /* the Shift page held on without Shift */
+static int shift_on(void) { return GC_SHIFT || locked; }
+
+/* two quick taps of Shift hold its page on; two more let it go. Called from the screen */
+static void shift_lock(void)
+{
+    static uint8_t was;
+    static int down_for, since = 100;
+    const int now = GC_SHIFT != 0;
+    if (now) {
+        if (!was) down_for = 0;
+        if (down_for < 100) down_for++;
+    } else {
+        if (was) {                                              /* let go: was it a tap? */
+            if (down_for <= 10) {
+                if (since <= 24) { locked ^= 1; since = 100; } else since = 0;
+            } else since = 100;
+        } else if (since < 100) since++;
+    }
+    was = (uint8_t)now;
+}
+
 /* called from the screen. The core has already moved the pattern word by a step: count it and put it back */
 static void shift_white(void)
 {
     const int slot = *GC_SLOT & 7;
     int16_t *w = (int16_t *)op1_synth_knobs(slot);
     if (shift_hold >= 0 && slot != shift_slot) shift_hold = -1;       /* another sound picked: leave it be */
-    if (!GC_SHIFT) {
+    if (!shift_on()) {
         if (shift_hold >= 0) { w[2] = shift_hold; shift_hold = -1; GC_PATCH_KNOBS(slot, w); }
         return;
     }
@@ -229,7 +252,7 @@ static void shift_step(int k, int way)
 static void shift_push(void)
 {
     if (op1_eng_page[1] == green_page) return;
-    if (GC_SHIFT) { bass_low ^= 1; op1_eng_page[1] = green_page; }
+    if (shift_on()) { bass_low ^= 1; op1_eng_page[1] = green_page; }
     else green_page = op1_eng_page[1];
 }
 
@@ -242,10 +265,10 @@ static void shift_others(void)
         const int steps = i == 0 ? SOUNDS : (i == 5 ? 24 : (i == 7 ? 21 : 0));    /* STRUM, KEY and BALANCE turn in steps */
         int h = held_at[j];
         if (held[h] && slot != held_slot) held[h] = 0;
-        if (held[h] && (!GC_SHIFT || i != h)) {                     /* let go, or the page flipped: put it back */
+        if (held[h] && (!shift_on() || i != h)) {                     /* let go, or the page flipped: put it back */
             w[h] = (int16_t)(held[h] - 1); held[h] = 0; GC_PATCH_KNOBS(slot, w);
         }
-        if (!GC_SHIFT) continue;
+        if (!shift_on()) continue;
         if (!held[i]) {                             /* step in from the ends, so a turn either way shows */
             const int v = w[i];
             int base;
@@ -267,12 +290,54 @@ static void shift_others(void)
     }
 }
 
+static void shift_leave(void)
+{
+    const int slot = *GC_SLOT & 7;
+    if (!locked) return;
+    int other = -1;
+    if (shift_hold >= 0 && slot != shift_slot) other = shift_slot;
+    for (int j = 0; j < 3; j++) if (held[held_at[j]] && slot != held_slot) other = held_slot;
+    if (other < 0) return;
+    int16_t *w = (int16_t *)op1_synth_knobs(other);
+    if (shift_hold >= 0) { w[2] = shift_hold; shift_hold = -1; }
+    for (int j = 0; j < 3; j++) { const int h = held_at[j]; if (held[h]) { w[h] = (int16_t)(held[h] - 1); held[h] = 0; } }
+    GC_PATCH_KNOBS(other, w);
+    locked = 0;
+}
+
 /* push orange: chords against strum, -10 (chords only) .. +10 (strum only); an unset word is even */
 static int balance_of(int32_t word) { return word > 0 ? ((word * 21) >> 15) - 10 : 0; }
 /* the two levels, Q15. EVEN has the strum at a fifth of the chords. Towards C the strum fades to nothing; towards S it
  * comes up to full over the first five steps, then the chords fade to nothing over the last five */
 static int32_t chord_mix(int bal) { return bal <= 5 ? 32767 : (10 - bal) * 6553; }
 static int32_t strum_mix(int bal) { return bal <= 0 ? (10 + bal) * 655 : (bal < 5 ? 6550 + bal * 5243 : 32767); }
+
+/* letting a second key go puts the chord back. A short wait first, so that lifting both hands at once does not
+ * flick back to the plain chord as it dies away */
+#define LIFT 40                                    /* blocks, about 60 ms */
+static uint8_t lifted[OP1_VOICES];
+
+static int second_key(int base, int above)          /* is the key this far above the chord's key still down? */
+{
+    const int note = vnote[base] + above;
+    for (int j = 0; j < OP1_VOICES; j++) if (j != base && role[j] == R_FLIP && down[j] && vnote[j] == note) return 1;
+    return 0;
+}
+
+static void put_back(int i)
+{
+    const int now = extra;
+    if (now == X_NONE || degree != vnote[i] % 12) { lifted[i] = 0; return; }
+    const int at = vnote[i] - CHORD_LO + now;
+    if (second_key(i, now) || (at >= 0 && at < 24 && GC_KEY_DOWN(at))) { lifted[i] = 0; return; }   /* its voice may
+                                                                              * have gone to a string: ask the key too */
+    if (++lifted[i] < LIFT) return;
+    lifted[i] = 0;
+    extra = X_NONE;
+    for (int above = X_SUS4; above >= X_FLIP; above--)      /* another second key still held keeps its say */
+        if (second_key(i, above)) { extra = (uint8_t)above; break; }
+    set_chord();
+}
 
 static void gc_note_on(void *self, const int16_t *params)
 {
@@ -520,6 +585,7 @@ static void render_voice(void *self, int16_t *out, const int16_t *params)
         return;
     }
 
+    if (down[i]) put_back(i);
     /* the chord: a soft organ of near-square waves; follows the type buttons while held */
     if (down[i]) { vroot[i] = chord_root; vtype[i] = chord_type; }    /* a chord let go fades as it was */
     const uint8_t *iv = shape[vtype[i]];
@@ -666,6 +732,8 @@ static void ui_update(void *scr, int dt)
     int16_t k[4];
     const int slot = OP1_SCREEN_SLOT;
     op1_synth_knobs_live(slot, k);
+    shift_lock();
+    shift_leave();
     shift_push();
     shift_white();
     shift_others();
@@ -787,7 +855,8 @@ static void ui_update(void *scr, int dt)
     static const uint8_t lit[4] = { 0xff, 0xf1, 0xdc, 255 };
     const int wide = chord_name(r, 0, 0, 0, 2, root, type, 1800, lit);
     chord_name(r, 1, 160 - wide / 2, 5, 2, root, type, 1800, lit);
-    if (chords_off) sf_text(r, OP1_Q10(130), OP1_Q10(22), OP1_Q10(1), "CHORDS OFF", 1100, ui_col[3]);
+    if (locked) sf_text(r, OP1_Q10(141), OP1_Q10(22), OP1_Q10(1), "LOCKED", 1300, ui_col[2]);
+    if (chords_off) sf_text(r, OP1_Q10(130), OP1_Q10(locked ? 34 : 22), OP1_Q10(1), "CHORDS OFF", 1100, ui_col[3]);
     const int kw = 24 + chord_name(r, 0, 0, 0, 1, tonic, Q_MAJ, 1100, ui_col[0]) + 6 + 18;
     int kx = 160 - kw / 2;
     sf_text(r, OP1_Q10(kx), OP1_Q10(128), OP1_Q10(1), "KEY", 1100, ui_col[0]);

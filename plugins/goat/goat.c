@@ -64,6 +64,28 @@ static uint8_t held_at[4] = { 0, 1, 2, 3 };
 static int8_t held_slot;
 #define WORD(params, i) (held[i] ? held[i] - 1 : (params)[i])
 
+static volatile uint8_t locked = 0;                 /* the Shift page held on without Shift */
+static int shift_on(void) { return GOAT_SHIFT || locked; }
+
+/* two quick taps of Shift hold its page on; two more let it go. Called from the screen */
+static void shift_lock(void)
+{
+    static uint8_t was;
+    static int down_for, since = 100;
+    const int now = GOAT_SHIFT != 0;
+    if (now) {
+        if (!was) down_for = 0;
+        if (down_for < 100) down_for++;
+    } else {
+        if (was) {                                              /* let go: was it a tap? */
+            if (down_for <= 10) {
+                if (since <= 24) { locked ^= 1; since = 100; } else since = 0;
+            } else since = 100;
+        } else if (since < 100) since++;
+    }
+    was = (uint8_t)now;
+}
+
 static void shift_turns(void)
 {
     const int slot = *GOAT_SLOT & 7;
@@ -71,9 +93,15 @@ static void shift_turns(void)
     for (int j = 0; j < 4; j++) {
         const int i = j < 3 && op1_eng_page[j] ? 5 + j : j;     /* orange's push is used up at once: always word 3 */
         const int h = held_at[j];
-        if (held[h] && slot != held_slot) held[h] = 0;
-        if (held[h] && (!GOAT_SHIFT || i != h)) { w[h] = (int16_t)(held[h] - 1); held[h] = 0; GOAT_PATCH_KNOBS(slot, w); }
-        if (!GOAT_SHIFT) continue;
+        if (held[h] && slot != held_slot) {                     /* another synth key */
+            if (locked) {                                       /* give the first sound its own value back */
+                int16_t *old = (int16_t *)op1_synth_knobs(held_slot);
+                old[h] = (int16_t)(held[h] - 1); GOAT_PATCH_KNOBS(held_slot, old);
+            }
+            held[h] = 0;
+        }
+        if (held[h] && (!shift_on() || i != h)) { w[h] = (int16_t)(held[h] - 1); held[h] = 0; GOAT_PATCH_KNOBS(slot, w); }
+        if (!shift_on()) continue;
         if (!held[i]) {                         /* step in from the ends, so a turn either way shows */
             const int v = w[i], base = v < 4000 ? 4000 : (v > 28000 ? 28000 : v);
             held_at[j] = (uint8_t)i; held_slot = (int8_t)slot; base_of_word[i] = (int16_t)base;
@@ -263,6 +291,7 @@ static void ui_update(void *scr, int dt)
     /* a plain orange push is taken by goathold, so this page flag only flips on Shift + push: use it as a switch,
      * and clear it at once so that turning orange still sets the level */
     if (op1_eng_page[3]) { sub_on ^= 1; op1_eng_page[3] = 0; }
+    shift_lock();
     shift_turns();
     op1_screen_draw(scr, dt);
     void *r = op1_raster();
@@ -281,14 +310,15 @@ static void ui_update(void *scr, int dt)
         o.awake[i] += (want - o.awake[i]) >> 1;
     }
     organism_draw(r, &o);
+    if (locked) sf_text(r, OP1_Q10(136), OP1_Q10(5), 1536, "LOCKED", 1500, ui_col[2]);
     if (sub_on) sf_text(r, OP1_Q10(204), OP1_Q10(5), 1536, "+SUB", 1500, ui_col[3]);
-    if (*(volatile uint8_t *)0x01DD7F78) {                      /* Shift held: show what it does */
+    if (shift_on()) {                      /* Shift held: show what it does */
         ui_corner(r, 0, "GLIDE", glide * 3276, glide ? 0 : "OFF", 0);
         static const char *const bite[5] = { "OFF", "1/4", "1/8", "1/16", "1/32" };
         ui_corner(r, 1, "CHEW", chew * 8191, bite[chew], 0);
         ui_corner(r, 2, "DRIFT", drift * 3276, drift ? 0 : "OFF", 0);
         ui_corner(r, 3, "LOW PASS", (20 - dark) * 1638, dark ? 0 : "OPEN", 0);
-        sf_text(r, OP1_Q10(124), OP1_Q10(134), 1536, sub_on ? "PUSH SUB ON" : "PUSH SUB OFF", 1500, ui_col[3]);
+        sf_text(r, OP1_Q10(124), OP1_Q10(134), 1536, locked ? (sub_on ? "SUB ON" : "SUB OFF") : (sub_on ? "PUSH SUB ON" : "PUSH SUB OFF"), 1500, ui_col[3]);
         return;
     }
     if (!op1_eng_page[0]) ui_wave_slider(r, o.wave);

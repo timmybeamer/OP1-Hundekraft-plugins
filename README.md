@@ -12,6 +12,20 @@ Synths and effects for the **original OP-1** running [Hundekraft](https://github
 | WHALE | `whale.knl` | Performance bass synth with arpeggio |
 | STRIKE | `strike.knl` | **EFFECT, not a synth:** synthesised drum machine |
 
+## Versions
+
+**Release v1.0** (December 2026). Tested on an original OP-1 running Hundekraft 3.3.2.
+
+| Plugin | Version |
+| --- | --- |
+| ZENCHORD | 1.0 |
+| GOAT | 1.0 |
+| GOAT Hold | 1.0 |
+| GOAT Delay | 1.0 |
+| Bobber Fet | 1.0 |
+| WHALE | 1.0 |
+| STRIKE | 1.0 |
+
 ## Shift lock
 
 **Tap Shift twice quickly** to lock the Shift page on, so you can turn the Shift controls with one hand. Tap twice again to leave. The screen shows **LOCKED**.

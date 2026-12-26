@@ -131,6 +131,6 @@ static void drums(int16_t *out, int32_t gain)
         s += (((n_held - n_lp) + (op1_sin_q(tab, (int32_t)(t_ph >> 19)) >> 2)) * s_e) >> 15;     /* snare */
         s += ((n_held - n_prev) * h_e) >> 16;                                                     /* hat */
         s += (op1_sin_q(tab, (int32_t)(rim_ph >> 19)) * rim_e) >> 16;
-        out[n] = loud(out[n] + ((((s >> 1) * gain) >> 15) * 13 >> 3));     /* +4 dB */
+        out[n] = loud(out[n] + ((((s >> 1) * gain) >> 15) * 13 >> 2));     /* +10 dB */
     }
 }

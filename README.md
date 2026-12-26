@@ -185,4 +185,4 @@ Thanks to Sam Wilkinson for the inspiration behind Bobber Fet.
 
 GOAT Hold is adapted from `latch`, Copyright (C) 2026 Hundekraft. Built with the Hundekraft plugin SDK.
 
-An independent project, not affiliated with or endorsed by Teenage Engineering, Suzuki or any other manufacturer.
+An independent project, not affiliated with or endorsed by Teenage Engineering or any other manufacturer.

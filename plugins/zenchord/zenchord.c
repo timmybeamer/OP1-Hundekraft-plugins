@@ -1,4 +1,4 @@
-/* ZENCHORD: an Omnichord-style chord and strum synth for the OP-1.
+/* ZENCHORD: a chord and strum synth for the OP-1.
  * Pick a key (push blue, then turn), with the octave in the middle:
  *   bottom half, F to E  organ: each key plays the chord on its own note: the key's own chord if it belongs, else diminished (but the flat seventh, B flat in C, is major)
  *   a second key        pressed together with a chord key: one up flips major/minor, two up a seventh, three up a

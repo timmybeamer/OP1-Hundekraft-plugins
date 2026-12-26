@@ -1,4 +1,4 @@
-# OP-1 plugins by Tim Bran
+# OP-1 plugins by TimmyBeamer
 
 Synths and effects for the **original OP-1** running [Hundekraft](https://github.com/Hundekraft/op1r-src) custom firmware. Not for the OP-1 Field.
 
@@ -180,6 +180,8 @@ You need a Blackfin (`bfin`) toolchain. See Hundekraft's plugin guide.
 ## Licence and credits
 
 Copyright (C) 2026 Tim Bran. GPL-3.0-or-later with the OP-1 firmware permission: see `LICENSE` and `NOTICE`.
+
+Thanks to Sam Wilkinson for the inspiration behind Bobber Fet.
 
 GOAT Hold is adapted from `latch`, Copyright (C) 2026 Hundekraft. Built with the Hundekraft plugin SDK.
 

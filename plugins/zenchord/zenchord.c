@@ -823,12 +823,6 @@ static void ui_update(void *scr, int dt)
     face(r, fx0, fy, sounding ? 9000 + (ui_sin((int32_t)(t * 500u)) >> 3) : 0, peek, c);
     rainbow(c, sound_hue + 1400, 32767);
     h_arc(r, fx0 + (sway >> 1), OP1_Q10(cy - 25) - hop, OP1_Q10(14) + (ringing >> 3), OP1_Q10(3), 0, 8192, 14, 1200, c);
-    if (burst > 6000)                                                 /* the third eye shines */
-        for (int p = 0; p < 6; p++) {
-            const int32_t a = p * 1365 + (int32_t)(t * 90u), far = 4 + (burst >> 12);
-            sf_line(r, fx0 + ((OP1_Q10(4) >> 3) * ui_cos(a) >> 12), fy - OP1_Q10(16) + ((OP1_Q10(4) >> 3) * ui_sin(a) >> 12),
-                    fx0 + ((OP1_Q10(far) >> 3) * ui_cos(a) >> 12), fy - OP1_Q10(16) + ((OP1_Q10(far) >> 3) * ui_sin(a) >> 12), 900, c);
-        }
     /* the sparks, rising and drifting apart */
     for (int n = 0; n < 14; n++) {
         if (!spark[n].life) continue;
@@ -840,13 +834,6 @@ static void ui_update(void *scr, int dt)
         sf_line(r, spark[n].x - len, spark[n].y, spark[n].x + len, spark[n].y, 900, c);
         sf_line(r, spark[n].x, spark[n].y - len, spark[n].x, spark[n].y + len, 900, c);
     }
-    /* left alone, it hums to itself */
-    if (!sounding && ringing < 1000) {
-        const int up = (int)(t % 90u);
-        rainbow(c, (int32_t)(t * 20u), 32767 - up * 340);
-        sf_text(r, OP1_Q10(196 + (up >> 3)), OP1_Q10(70 - (up >> 1)), OP1_Q10(1), "OM", 900, c);
-    }
-
     /* chord above, key below in blue */
     const int key = (WORD(w, 5) > 0 ? WORD(w, 5) * 24 : 0) >> 15;
     const int tonic = key % 12, minor = key >= 12;

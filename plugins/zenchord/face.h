@@ -32,21 +32,20 @@ static void lotus(void *r, int32_t x, int32_t y, int32_t open, const uint8_t *c)
 static void face(void *r, int32_t x, int32_t y, int32_t sing, int32_t peek, const uint8_t *skin)
 {
     static const uint8_t calm[4] = { 0xff, 0xf1, 0xdc, 255 }, rose[4] = { 0xff, 0x80, 0x98, 255 },
-                         third[4] = { 0xff, 0xd0, 0x50, 255 };
+                         iris[4] = { 0xff, 0xd0, 0x50, 255 };
     const int32_t u = OP1_Q10(1);
     h_arc(r, x, y - 2 * u, 21 * u, 23 * u, 0, 8192, 30, 2200, skin);                   /* head */
     for (int m = -1; m <= 1; m += 2) {
-        h_arc(r, x + m * 21 * u, y, 4 * u, 6 * u, m > 0 ? -2048 : 2048, m > 0 ? 2048 : 6144, 8, 1800, skin);  /* ears */
+        h_arc(r, x + m * 21 * u, y - 2 * u, 3 * u, 3 * u, m > 0 ? -2048 : 2048, m > 0 ? 2048 : 6144, 8, 1800, skin);  /* ears */
         if (peek > 80) {                                                               /* one look to see who */
             const int32_t h = (4 * peek) * u >> 10;
             h_arc(r, x + m * 9 * u, y - 4 * u, 5 * u, h, 0, 8192, 12, 1500, calm);
-            h_arc(r, x + m * 9 * u, y - 4 * u, 2 * u, h >> 1, 0, 8192, 8, 1500, third);
+            h_arc(r, x + m * 9 * u, y - 4 * u, 2 * u, h >> 1, 0, 8192, 8, 1500, iris);
         } else
             h_arc(r, x + m * 9 * u, y - 5 * u, 6 * u, 4 * u, 500, 3596, 10, 1800, calm);   /* shut eyes */
         h_arc(r, x + m * 9 * u, y - 11 * u, 7 * u, 3 * u, 4700, 7600, 8, 900, skin);   /* brows, unbothered */
         h_arc(r, x + m * 12 * u, y + 4 * u, 3 * u, u, 0, 8192, 8, 1100, rose);         /* cheeks */
     }
-    h_arc(r, x, y - 16 * u, 2 * u, 2 * u, 0, 8192, 8, 2000, third);                    /* third eye */
     h_arc(r, x, y + u, 2 * u, 3 * u, 600, 3500, 6, 1100, skin);                        /* nose */
     h_arc(r, x, y + 6 * u, 9 * u, 6 * u, 700, 3396, 12, 1600, rose);                   /* smile */
     if (sing > 2000) h_arc(r, x, y + 9 * u, 6 * u, u + ((sing * 3) >> 5), 300, 3796, 10, 1200, rose);

@@ -1,4 +1,4 @@
-# OP-1 plugins by TimmyBeamer
+# OP-1 plugins by TimmyB
 
 Synths and effects for the **original OP-1** running [Hundekraft](https://github.com/Hundekraft/op1r-src) custom firmware. Not for the OP-1 Field.
 

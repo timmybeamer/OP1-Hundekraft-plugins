@@ -1,6 +1,0 @@
-{
- "name": "bobberfet", "kind": "fx", "order": 0, "symbol": "FX_bobberfet", "sources": ["bobberfet.c"],
- "defaults": [13000, 16384, 22000, 16000], "page2_defaults": [0, 0, 0],
- "screen": { "svg": "bobberfet.svg", "symbol": "SCREEN_bobberfet" },
- "loadable": true, "claims": [], "author": "Tim Bran", "version": "1.0"
-}

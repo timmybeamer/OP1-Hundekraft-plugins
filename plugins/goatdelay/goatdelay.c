@@ -9,6 +9,9 @@
  * Shift + push orange: SHIMMER, the fed-back repeats rise an octave, on / off.
  * Shift + turn:  blue SYNC (repeats on the OP-1's beat), green TONE (darker or thinner repeats), white REVERSE,
  *                orange DUCK (repeats drop while you play). None of these four is saved with the sound.
+ * Shift + push blue: TILT on / off (accelerometer), level = how it is held at that moment: tip towards or away for
+ *                more feedback, tilt sideways for longer / shorter time, shake for wobble, turn face down to freeze.
+ *                Not saved with the sound.
  * Copyright (C) 2026 Tim Bran. GPL-3.0-or-later with the OP-1 firmware permission (see LICENSE and NOTICE). */
 #include "op1_plugin.h"
 #include "../../screens/stroke_font.h"
@@ -32,12 +35,24 @@ typedef struct {
     int32_t  tl1, tl2;                   /* tone filters on the repeats */
     int32_t  rv1, rv2;                   /* reverse: place in the grain */
     int32_t  env;                        /* how loud the input is, Q8, for ducking */
+    int32_t  ax[3];                      /* accelerometer, smoothed, Q8 */
+    int32_t  hx, hy;                     /* how it was held when TILT went on */
+    int32_t  shake, dep;                 /* shake envelope; the mod depth it gives, smoothed, Q8 */
+    uint8_t  was_tilt;
 } gd_state_t;
 static gd_state_t st[3];
 static volatile uint8_t freeze[3], shimmer[3], latch_seen[3];   /* set by the screen from the orange push */
 static volatile uint32_t ear_phase[3];                          /* mod LFO position, for the goat's ears */
 static uint32_t tail_acc[3];                                    /* time into the current echo, Q8 samples */
 static volatile uint16_t tail_phase[3];                         /* the same as 8192 = one echo, for the tail */
+static volatile uint8_t tilt[3], flipped[3];                   /* TILT switch; face down */
+static uint8_t page_seen[3];
+/* ADXL345 copy: X left side up +, Y front edge up -, Z up +, 1 g = 16384 (docs/36, as used by "aether") */
+#ifndef GD_ACCEL
+#define GD_ACCEL ((const volatile int16_t *)0xFF801054)
+#endif
+#define DEAD 1500                                               /* about 5 degrees */
+#define FULL 8192                                               /* 30 degrees past that: all the way */
 #define FADE 256                                                /* freeze crossfade, samples (6 ms) */
 #define WIN 2048                                                /* pitch shifter window, samples */
 
@@ -137,6 +152,9 @@ static void gd_init(int pos)
     s->h1 = 0; s->h2 = 0; s->hyp = 0; s->self = 0; s->loop1 = 0; s->loop2 = 0;
     freeze[pos % 3] = 0; latch_seen[pos % 3] = 0; s->sweep = 0; s->fade = 0; s->sh1 = 0; s->sh2 = 0;
     s->tl1 = 0; s->tl2 = 0; s->rv1 = 0; s->rv2 = 0; s->env = 0;
+    for (int i = 0; i < 3; i++) s->ax[i] = GD_ACCEL[i] * 256;
+    s->hx = s->hy = 0; s->shake = 0; s->dep = 0; s->was_tilt = 0;
+    tilt[pos % 3] = 0; flipped[pos % 3] = 0; page_seen[pos % 3] = 255;
 }
 
 static inline int32_t tri(uint32_t ph)   /* -16384 .. 16383 */
@@ -152,6 +170,15 @@ static inline int32_t tap(const int16_t *line, uint32_t w, int32_t d)
     int32_t j = i ? i - 1 : LINE - 1;
     int32_t a = line[i];
     return a + (((line[j] - a) * (d & 255)) >> 8);
+}
+
+static inline int32_t tilt_amount(int32_t d)        /* signed, dead zone, -32767 .. 32767 */
+{
+    int32_t a = (d < 0 ? -d : d) - DEAD;
+    if (a <= 0) return 0;
+    if (a > FULL) a = FULL;
+    a = a * 4 > 32767 ? 32767 : a * 4;
+    return d < 0 ? -a : a;
 }
 
 /* change of delay time per sample, Q8: at most half a sample, so turning TIME bends the pitch and doesn't crackle */
@@ -201,7 +228,7 @@ static void gd_render(int pos, int16_t *buf, const int16_t *params)
     gd_state_t *s = &st[pos % 3];
     int16_t *a = (int16_t *)op1_fx_scratch(pos), *b = a + LINE;
     const int32_t time  = op1_fx_param_q15(p, 0);
-    const int32_t fb    = (op1_fx_param_q15(p, 1) * 38000) >> 15;   /* up to about 1.16x */
+    int32_t fb          = (op1_fx_param_q15(p, 1) * 38000) >> 15;   /* up to about 1.16x */
     const int32_t depth = op1_fx_param_q15(p, 2);
     const int32_t mix   = op1_fx_param_q15(p, 3);
     const int32_t speed = p[5] > 0 ? p[5] : 4000;                   /* page 2 */
@@ -219,12 +246,45 @@ static void gd_render(int pos, int16_t *buf, const int16_t *params)
             set1 = set2 = d << 8;
         }
     }
-    const uint32_t r = 3000u + (uint32_t)speed * 24u;               /* per sample */
+    uint32_t r = 3000u + (uint32_t)speed * 24u;                     /* per sample */
+
+    /* TILT: read once a block */
+    const int on = tilt[pos % 3];
+    int32_t moved = 0;
+    for (int i = 0; i < 3; i++) {
+        const int32_t raw = GD_ACCEL[i];
+        const int32_t d = raw - (s->ax[i] >> 8);
+        moved += d < 0 ? -d : d;
+        s->ax[i] += (raw * 256 - s->ax[i]) >> 6;
+    }
+    if (on && !s->was_tilt) { s->hx = s->ax[0] >> 8; s->hy = s->ax[1] >> 8; s->shake = 0; }
+    s->was_tilt = (uint8_t)on;
+    int32_t hit = moved - 2500;
+    hit = !on || hit < 0 ? 0 : (hit > 12000 ? 12000 : hit);
+    if (hit > s->shake) s->shake += (hit - s->shake) >> 5;
+    else s->shake -= (s->shake >> 9) + (s->shake > 0);
+    if (on) {
+        const int32_t ty = tilt_amount((s->ax[1] >> 8) - s->hy), tx = tilt_amount((s->ax[0] >> 8) - s->hx);
+        if (fb < 39500) fb += ((39500 - fb) * (ty < 0 ? -ty : ty)) >> 15;     /* tipped either way: more */
+        if (!sync_to) {                                                         /* on the beat: time stays */
+            set1 += (int32_t)(((int64_t)set1 * tx) >> 16);                      /* half as long .. half again */
+            set2 += (int32_t)(((int64_t)set2 * tx) >> 16);
+            const int32_t lo = 441 << 8, hi = (LINE - 700) << 8;
+            set1 = set1 < lo ? lo : (set1 > hi ? hi : set1);
+            set2 = set2 < lo ? lo : (set2 > hi ? hi : set2);
+        }
+        r += (uint32_t)s->shake * 8u;
+    }
+    int32_t deeper = depth + s->shake * 3;
+    if (deeper > 32767) deeper = 32767;
+    const int32_t dep_to = (deeper - depth) << 8;
+    const int down = on && (s->ax[2] >> 8) < -10000;            /* face down: freeze while it is */
+    flipped[pos % 3] = (uint8_t)down;
 
     const int32_t drive = p[6] > 0 ? p[6] : 0, src = p[7];
     const int32_t gain = 4096 + (drive >> 0);                        /* Q12: 1x .. 9x */
 
-    const int frozen = freeze[pos % 3], shim = shimmer[pos % 3];
+    const int frozen = freeze[pos % 3] || down, shim = shimmer[pos % 3];
     if (!frozen && !s->fade) s->loop1 = s->loop2 = 0;
     else if (frozen && !s->loop1) { s->loop1 = s->t1 >> 8; s->loop2 = s->t2 >> 8; }
 
@@ -247,8 +307,10 @@ static void gd_render(int pos, int16_t *buf, const int16_t *params)
         int32_t m1 = tri(s->lfo1), m2 = tri(s->lfo2);
         if (src >= 21845) m1 = m2 = s->self;
         else if (src >= 10923) m1 = m2 = s->hyp;
-        int32_t d1 = s->t1 + ((m1 * (depth >> 2)) >> 10); /* up to about +-500 samples */
-        int32_t d2 = s->t2 + ((m2 * (depth >> 2)) >> 10);
+        s->dep += (dep_to - s->dep) >> 9;
+        const int32_t dp = (depth + (s->dep >> 8)) >> 2;
+        int32_t d1 = s->t1 + ((m1 * dp) >> 10);                  /* up to about +-500 samples */
+        int32_t d2 = s->t2 + ((m2 * dp) >> 10);
         if (d1 < (2 << 8)) d1 = 2 << 8;
         if (d2 < (2 << 8)) d2 = 2 << 8;
         int32_t y1, y2;
@@ -328,6 +390,12 @@ static void ui_update(void *scr, int dt)
     op1_fx_knobs_live(k);
     const int pos = op1_fx_screen_pos();
     shift_lock();
+    const uint8_t page = op1_fx_page[pos][0];                   /* flips on every blue push */
+    if (page_seen[pos] == 255) page_seen[pos] = page;
+    else if (page != page_seen[pos]) {
+        if (shift_on()) { tilt[pos] ^= 1; op1_fx_page[pos][0] = page_seen[pos]; }
+        else page_seen[pos] = page;
+    }
     shift_turns(pos);
     const int16_t *raw = op1_fx_knobs(pos);
     int16_t w[8];
@@ -353,7 +421,7 @@ static void ui_update(void *scr, int dt)
     e.src = w[7] >= 21845 ? 2 : (w[7] >= 10923 ? 1 : 0);
     int32_t meter = *op1_fx_meter(pos);
     e.sound += ((meter < 0 ? 0 : meter) - e.sound) >> 1;
-    e.frozen = freeze[pos];
+    e.frozen = freeze[pos] || flipped[pos];
     if (!e.frozen) e.grow += 2600 - (e.time >> 4);                            /* short delays ripple faster */
     e.wob += 120 + (speed >> 4);
     e.lfo = ear_phase[pos % 3];
@@ -363,6 +431,7 @@ static void ui_update(void *scr, int dt)
     echo_draw(r, &e);
     if (locked) sf_text(r, OP1_Q10(136), OP1_Q10(5), 1536, "LOCKED", 1500, ui_col[2]);
     if (shimmer[pos]) sf_text(r, OP1_Q10(128), OP1_Q10(134), 1536, "SHIMMER", 1500, ui_col[3]);
+    if (tilt[pos] && !shift_on()) sf_text(r, OP1_Q10(141), OP1_Q10(18), 1536, "TILT", 1500, ui_col[0]);
     static const char *const division[SYNCS] = { "OFF", "1/16", "1/8", "1/8.", "1/4", "1/2" };
     if (shift_on()) {                                             /* Shift held: show what it does */
         const int c = tone, n = c < 0 ? -c : c;
@@ -372,6 +441,7 @@ static void ui_update(void *scr, int dt)
         ui_corner(r, 1, "TONE", (c + 5) * 3276, c ? col : "FLAT", 0);
         ui_corner(r, 2, "REVERSE", 0, backwards ? "ON" : "OFF", 0);
         ui_corner(r, 3, "DUCK", duck * 6553, duck ? 0 : "OFF", 0);
+        sf_text(r, OP1_Q10(106), OP1_Q10(18), 1536, tilt[pos] ? "PUSH TILT ON" : "PUSH TILT OFF", 1500, ui_col[0]);
         sf_text(r, OP1_Q10(100), OP1_Q10(124), 1536, shimmer[pos] ? "PUSH SHIMMER ON" : "PUSH SHIMMER OFF", 1500, ui_col[3]);
         return;
     }
